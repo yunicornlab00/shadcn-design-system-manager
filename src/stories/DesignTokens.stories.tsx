@@ -18,6 +18,23 @@ const LIGHT_DEFAULTS: Record<string, string> = {
   '--input': '214.3 31.8% 91.4%',
   '--ring': '222.2 84% 4.9%',
   '--radius': '0.5rem',
+  '--card': '0 0% 100%',
+  '--card-foreground': '222.2 84% 4.9%',
+  '--popover': '0 0% 100%',
+  '--popover-foreground': '222.2 84% 4.9%',
+  '--chart-1': '12 76% 61%',
+  '--chart-2': '173 58% 39%',
+  '--chart-3': '197 37% 24%',
+  '--chart-4': '43 74% 66%',
+  '--chart-5': '27 87% 67%',
+  '--sidebar-background': '0 0% 98%',
+  '--sidebar-foreground': '240 5.3% 26.1%',
+  '--sidebar-primary': '240 5.9% 10%',
+  '--sidebar-primary-foreground': '0 0% 98%',
+  '--sidebar-accent': '240 4.8% 95.9%',
+  '--sidebar-accent-foreground': '240 5.9% 10%',
+  '--sidebar-border': '220 13% 91%',
+  '--sidebar-ring': '217.2 91.2% 59.8%',
 }
 
 const TOKEN_GROUPS = [
@@ -39,6 +56,38 @@ const TOKEN_GROUPS = [
       { name: '--border', label: 'Border', isColor: true },
       { name: '--input', label: 'Input', isColor: true },
       { name: '--ring', label: 'Ring', isColor: true },
+    ],
+  },
+  {
+    label: 'Card & Popover',
+    tokens: [
+      { name: '--card', label: 'Card', isColor: true },
+      { name: '--card-foreground', label: 'Card Foreground', isColor: true },
+      { name: '--popover', label: 'Popover', isColor: true },
+      { name: '--popover-foreground', label: 'Popover Foreground', isColor: true },
+    ],
+  },
+  {
+    label: 'Chart',
+    tokens: [
+      { name: '--chart-1', label: 'Chart 1', isColor: true },
+      { name: '--chart-2', label: 'Chart 2', isColor: true },
+      { name: '--chart-3', label: 'Chart 3', isColor: true },
+      { name: '--chart-4', label: 'Chart 4', isColor: true },
+      { name: '--chart-5', label: 'Chart 5', isColor: true },
+    ],
+  },
+  {
+    label: 'Sidebar',
+    tokens: [
+      { name: '--sidebar-background', label: 'Sidebar Background', isColor: true },
+      { name: '--sidebar-foreground', label: 'Sidebar Foreground', isColor: true },
+      { name: '--sidebar-primary', label: 'Sidebar Primary', isColor: true },
+      { name: '--sidebar-primary-foreground', label: 'Sidebar Primary Foreground', isColor: true },
+      { name: '--sidebar-accent', label: 'Sidebar Accent', isColor: true },
+      { name: '--sidebar-accent-foreground', label: 'Sidebar Accent Foreground', isColor: true },
+      { name: '--sidebar-border', label: 'Sidebar Border', isColor: true },
+      { name: '--sidebar-ring', label: 'Sidebar Ring', isColor: true },
     ],
   },
   {

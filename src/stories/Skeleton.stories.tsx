@@ -1,12 +1,22 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Skeleton } from '@/components/ui/skeleton'
 
-const meta: Meta = {
+const meta: Meta<typeof Skeleton> = {
   title: 'Display/Skeleton',
+  component: Skeleton,
   tags: ['autodocs'],
+  argTypes: {
+    className: {
+      control: 'text',
+      description: 'Tailwind classes for sizing',
+    },
+  },
+  args: {
+    className: 'h-4 w-[250px]',
+  },
 }
 export default meta
-type Story = StoryObj
+type Story = StoryObj<typeof Skeleton>
 
 export const Default: Story = {
   render: () => (
@@ -18,4 +28,16 @@ export const Default: Story = {
       </div>
     </div>
   ),
+}
+
+export const Single: Story = {
+  args: {
+    className: 'h-4 w-[250px]',
+  },
+}
+
+export const Circle: Story = {
+  args: {
+    className: 'h-12 w-12 rounded-full',
+  },
 }
