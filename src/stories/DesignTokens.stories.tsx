@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react'
-import React, { useState } from 'react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import React, { useRef, useState } from 'react'
 
 const LIGHT_DEFAULTS: Record<string, string> = {
   '--background': '0 0% 100%',
@@ -98,6 +98,17 @@ const TOKEN_GROUPS = [
   },
 ]
 
+const STORAGE_KEY = 'design-token-posts:v1'
+
+type TokenValues = Record<string, string>
+
+type TokenPost = {
+  id: string
+  title: string
+  createdAt: string
+  values: TokenValues
+}
+
 function hslToHex(hsl: string): string {
   try {
     const parts = hsl.trim().split(/\s+/)
@@ -150,6 +161,119 @@ function resetRoot() {
   })
 }
 
+function toCss(values: TokenValues): string {
+  const body = Object.entries(values)
+    .map(([name, value]) => `  ${name}: ${value};`)
+    .join('\n')
+
+  return `:root {\n${body}\n}\n`
+}
+
+function toJson(values: TokenValues, title = 'untitled'): string {
+  return JSON.stringify(
+    {
+      version: 1,
+      title,
+      createdAt: new Date().toISOString(),
+      tokens: values,
+    },
+    null,
+    2,
+  )
+}
+
+function downloadFile(content: string, fileName: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = fileName
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+function parseJsonTokens(text: string): TokenValues {
+  const data: unknown = JSON.parse(text)
+  const candidate = (typeof data === 'object' && data !== null && 'tokens' in data)
+    ? (data as { tokens: unknown }).tokens
+    : data
+
+  if (!candidate || typeof candidate !== 'object') {
+    throw new Error('유효한 JSON 토큰 형식이 아닙니다.')
+  }
+
+  const result: TokenValues = {}
+  Object.entries(candidate as Record<string, unknown>).forEach(([name, value]) => {
+    if (name.startsWith('--') && typeof value === 'string') {
+      result[name] = value
+    }
+  })
+
+  if (Object.keys(result).length === 0) {
+    throw new Error('JSON에서 CSS 변수(--*)를 찾지 못했습니다.')
+  }
+
+  return result
+}
+
+function parseCssTokens(text: string): TokenValues {
+  const matches = text.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)
+  const result: TokenValues = {}
+
+  for (const match of matches) {
+    const [, name, value] = match
+    if (name && value) {
+      result[name] = value.trim()
+    }
+  }
+
+  if (Object.keys(result).length === 0) {
+    throw new Error('CSS에서 토큰(--*)을 찾지 못했습니다.')
+  }
+
+  return result
+}
+
+function createPostId() {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID()
+  }
+  return `post-${Date.now()}`
+}
+
+function formatKoreanDate(isoString: string) {
+  return new Date(isoString).toLocaleString('ko-KR')
+}
+
+function encodeSyncTokens(values: TokenValues): string {
+  const json = JSON.stringify(values)
+  const utf8 = new TextEncoder().encode(json)
+  const binary = Array.from(utf8, (byte) => String.fromCharCode(byte)).join('')
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '')
+}
+
+function createFigmaSyncLink(values: TokenValues): string {
+  return `shadcn-token-sync://v1?syncTokens=${encodeSyncTokens(values)}`
+}
+
+function getInitialPosts(): TokenPost[] {
+  if (typeof window === 'undefined') {
+    return []
+  }
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as TokenPost[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 function TokenRow({ name, label, isColor, value, onChange }: {
   name: string
   label: string
@@ -191,16 +315,152 @@ function TokenRow({ name, label, isColor, value, onChange }: {
 }
 
 function DesignTokensEditor() {
-  const [values, setValues] = useState<Record<string, string>>({ ...LIGHT_DEFAULTS })
+  const [values, setValues] = useState<TokenValues>({ ...LIGHT_DEFAULTS })
+  const [posts, setPosts] = useState<TokenPost[]>(getInitialPosts)
+  const [postTitle, setPostTitle] = useState('')
+  const [statusMessage, setStatusMessage] = useState('')
+  const jsonUploadRef = useRef<HTMLInputElement>(null)
+  const cssUploadRef = useRef<HTMLInputElement>(null)
+  const appliedTokenNamesRef = useRef<Set<string>>(new Set())
+  const figmaSyncPayload = encodeSyncTokens(values)
+  const figmaSyncLink = createFigmaSyncLink(values)
+
+  const persistPosts = (nextPosts: TokenPost[]) => {
+    setPosts(nextPosts)
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextPosts))
+    } catch {
+      setStatusMessage('게시글 저장에 실패했습니다.')
+    }
+  }
+
+  const clearAppliedTokensOnRoot = () => {
+    appliedTokenNamesRef.current.forEach((name) => {
+      document.documentElement.style.removeProperty(name)
+    })
+    appliedTokenNamesRef.current.clear()
+  }
+
+  const applyValuesToRoot = (nextValues: TokenValues) => {
+    clearAppliedTokensOnRoot()
+    Object.entries(nextValues).forEach(([name, value]) => {
+      applyToRoot(name, value)
+      appliedTokenNamesRef.current.add(name)
+    })
+  }
 
   const handleChange = (name: string, value: string) => {
     setValues((prev) => ({ ...prev, [name]: value }))
     applyToRoot(name, value)
+    appliedTokenNamesRef.current.add(name)
+  }
+
+  const handleApply = (nextValues: TokenValues) => {
+    const normalized = { ...LIGHT_DEFAULTS, ...nextValues }
+    setValues(normalized)
+    applyValuesToRoot(normalized)
   }
 
   const handleReset = () => {
+    clearAppliedTokensOnRoot()
     resetRoot()
     setValues({ ...LIGHT_DEFAULTS })
+    setStatusMessage('기본 토큰으로 리셋했습니다.')
+  }
+
+  const handleSavePost = () => {
+    const title = postTitle.trim() || `Token Snapshot ${posts.length + 1}`
+    const newPost: TokenPost = {
+      id: createPostId(),
+      title,
+      createdAt: new Date().toISOString(),
+      values: { ...values },
+    }
+    persistPosts([newPost, ...posts])
+    setPostTitle('')
+    setStatusMessage(`"${title}" 게시글로 저장했습니다.`)
+  }
+
+  const handleDeletePost = (id: string) => {
+    persistPosts(posts.filter((post) => post.id !== id))
+    setStatusMessage('게시글을 삭제했습니다.')
+  }
+
+  const handleDownloadCurrent = (type: 'json' | 'css') => {
+    const safeTitle = (postTitle.trim() || 'current-tokens').replace(/\s+/g, '-').toLowerCase()
+    if (type === 'json') {
+      downloadFile(
+        toJson(values, postTitle.trim() || 'current'),
+        `${safeTitle}.json`,
+        'application/json;charset=utf-8',
+      )
+      return
+    }
+
+    downloadFile(
+      toCss(values),
+      `${safeTitle}.css`,
+      'text/css;charset=utf-8',
+    )
+  }
+
+  const handleDownloadPost = (post: TokenPost, type: 'json' | 'css') => {
+    const safeTitle = post.title.replace(/\s+/g, '-').toLowerCase()
+    if (type === 'json') {
+      downloadFile(
+        toJson(post.values, post.title),
+        `${safeTitle}.json`,
+        'application/json;charset=utf-8',
+      )
+      return
+    }
+
+    downloadFile(
+      toCss(post.values),
+      `${safeTitle}.css`,
+      'text/css;charset=utf-8',
+    )
+  }
+
+  const applyUploadedText = (text: string, type: 'json' | 'css') => {
+    const imported = type === 'json' ? parseJsonTokens(text) : parseCssTokens(text)
+    handleApply(imported)
+    setStatusMessage(`${type.toUpperCase()} 파일을 적용했습니다.`)
+  }
+
+  const handleUpload = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    type: 'json' | 'css',
+  ) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    try {
+      const text = await file.text()
+      applyUploadedText(text, type)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '업로드 처리에 실패했습니다.'
+      setStatusMessage(message)
+    }
+  }
+
+  const handleCopyFigmaSyncLink = async () => {
+    try {
+      await navigator.clipboard.writeText(figmaSyncLink)
+      setStatusMessage('Figma Sync URL을 복사했습니다.')
+    } catch {
+      setStatusMessage('클립보드 복사에 실패했습니다.')
+    }
+  }
+
+  const handleCopyFigmaSyncPayload = async () => {
+    try {
+      await navigator.clipboard.writeText(figmaSyncPayload)
+      setStatusMessage('Figma Sync payload를 복사했습니다.')
+    } catch {
+      setStatusMessage('클립보드 복사에 실패했습니다.')
+    }
   }
 
   return (
@@ -212,13 +472,93 @@ function DesignTokensEditor() {
             값을 변경하면 모든 스토리에 즉시 반영됩니다.
           </p>
         </div>
-        <button
-          onClick={handleReset}
-          className="text-sm px-3 py-1.5 rounded border border-border hover:bg-accent transition-colors"
-        >
-          Reset
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => jsonUploadRef.current?.click()}
+            className="text-sm px-3 py-1.5 rounded border border-border hover:bg-accent transition-colors"
+          >
+            JSON 업로드
+          </button>
+          <button
+            onClick={() => cssUploadRef.current?.click()}
+            className="text-sm px-3 py-1.5 rounded border border-border hover:bg-accent transition-colors"
+          >
+            CSS 업로드
+          </button>
+          <button
+            onClick={handleReset}
+            className="text-sm px-3 py-1.5 rounded border border-border hover:bg-accent transition-colors"
+          >
+            Reset
+          </button>
+        </div>
       </div>
+
+      <div className="rounded-lg border border-border p-4 mb-8">
+        <h2 className="text-base font-semibold mb-3 text-foreground">Save Post</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            placeholder="게시글 제목 (예: Brand Refresh v2)"
+            value={postTitle}
+            onChange={(event) => setPostTitle(event.target.value)}
+            className="flex-1 min-w-56 text-sm px-3 py-2 rounded border border-border bg-background text-foreground"
+          />
+          <button
+            onClick={handleSavePost}
+            className="text-sm px-3 py-2 rounded bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
+          >
+            저장
+          </button>
+          <button
+            onClick={() => handleDownloadCurrent('json')}
+            className="text-sm px-3 py-2 rounded border border-border hover:bg-accent transition-colors"
+          >
+            현재 JSON 다운로드
+          </button>
+          <button
+            onClick={() => handleDownloadCurrent('css')}
+            className="text-sm px-3 py-2 rounded border border-border hover:bg-accent transition-colors"
+          >
+            현재 CSS 다운로드
+          </button>
+          <button
+            onClick={() => void handleCopyFigmaSyncLink()}
+            className="text-sm px-3 py-2 rounded border border-border hover:bg-accent transition-colors"
+          >
+            Figma Sync URL 복사
+          </button>
+          <button
+            onClick={() => void handleCopyFigmaSyncPayload()}
+            className="text-sm px-3 py-2 rounded border border-border hover:bg-accent transition-colors"
+          >
+            Figma Sync Payload 복사
+          </button>
+        </div>
+        <input
+          readOnly
+          value={figmaSyncLink}
+          className="mt-2 w-full text-xs font-mono px-2 py-1 rounded border border-border bg-muted text-muted-foreground"
+        />
+        {statusMessage && (
+          <p className="text-xs text-muted-foreground mt-2">{statusMessage}</p>
+        )}
+      </div>
+
+      <input
+        ref={jsonUploadRef}
+        type="file"
+        accept=".json,application/json"
+        onChange={(event) => void handleUpload(event, 'json')}
+        className="hidden"
+      />
+      <input
+        ref={cssUploadRef}
+        type="file"
+        accept=".css,text/css"
+        onChange={(event) => void handleUpload(event, 'css')}
+        className="hidden"
+      />
 
       {TOKEN_GROUPS.map((group) => (
         <div key={group.label} className="mb-8">
@@ -257,6 +597,57 @@ function DesignTokensEditor() {
             Card
           </div>
         </div>
+      </div>
+
+      <div className="mb-8">
+        <h2 className="text-base font-semibold mb-3 text-foreground">Saved Posts</h2>
+        {posts.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+            저장된 게시글이 없습니다. 토큰을 수정하고 저장 버튼을 눌러보세요.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {posts.map((post) => (
+              <article key={post.id} className="rounded-lg border border-border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold text-foreground">{post.title}</h3>
+                    <p className="text-xs text-muted-foreground">{formatKoreanDate(post.createdAt)}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => handleApply(post.values)}
+                      className="text-xs px-2 py-1 rounded border border-border hover:bg-accent transition-colors"
+                    >
+                      적용
+                    </button>
+                    <button
+                      onClick={() => handleDownloadPost(post, 'json')}
+                      className="text-xs px-2 py-1 rounded border border-border hover:bg-accent transition-colors"
+                    >
+                      JSON 다운로드
+                    </button>
+                    <button
+                      onClick={() => handleDownloadPost(post, 'css')}
+                      className="text-xs px-2 py-1 rounded border border-border hover:bg-accent transition-colors"
+                    >
+                      CSS 다운로드
+                    </button>
+                    <button
+                      onClick={() => handleDeletePost(post.id)}
+                      className="text-xs px-2 py-1 rounded border border-border hover:bg-destructive hover:text-destructive-foreground transition-colors"
+                    >
+                      삭제
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {Object.keys(post.values).length}개 토큰 저장
+                </p>
+              </article>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

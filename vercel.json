@@ -1,0 +1,14 @@
+{
+  "buildCommand": "npm run build:showcases",
+  "outputDirectory": "site",
+  "rewrites": [
+    {
+      "source": "/storybook",
+      "destination": "/storybook/"
+    },
+    {
+      "source": "/ladle",
+      "destination": "/ladle/"
+    }
+  ]
+}

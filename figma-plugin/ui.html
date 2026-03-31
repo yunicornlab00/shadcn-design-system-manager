@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shadcn Design System Manager</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --panel: #f7f7f9;
+        --text: #111827;
+        --muted: #6b7280;
+        --line: #e5e7eb;
+        --primary: #111827;
+        --primary-foreground: #ffffff;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 14px;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .title {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+      .sub {
+        margin: 0 0 12px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .card {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        border-radius: 10px;
+        padding: 12px;
+        margin-bottom: 10px;
+      }
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 13px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .row:last-child { margin-bottom: 0; }
+      .label {
+        font-size: 12px;
+        color: var(--muted);
+        min-width: 48px;
+      }
+      textarea {
+        width: 100%;
+        min-height: 150px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px;
+        font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        resize: vertical;
+        background: #fff;
+        color: #111;
+      }
+      select, input[type="file"] {
+        width: 100%;
+        font-size: 12px;
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      button {
+        border: 1px solid transparent;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .secondary {
+        background: #fff;
+        border-color: var(--line);
+        color: var(--text);
+      }
+      .check-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 12px;
+      }
+      .check {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+      }
+      #status {
+        font-size: 12px;
+        color: var(--muted);
+        min-height: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 class="title">Shadcn Design System Manager</h1>
+    <p class="sub">토큰을 Variables로 반영하고 컴포넌트를 Figma에 생성합니다. (build 2026-03-13-02)</p>
+
+    <section class="card">
+      <h3>1) Storybook Sync URL</h3>
+      <input id="syncUrl" type="text" placeholder="shadcn-token-sync://v1?syncTokens=..." />
+      <div class="actions" style="margin-top: 8px;">
+        <button id="applySyncUrl" class="primary">Sync URL 반영</button>
+        <button id="clearSyncUrl" class="secondary">URL 지우기</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>2) Tokens Import</h3>
+      <div class="row">
+        <span class="label">형식</span>
+        <select id="format">
+          <option value="json">JSON</option>
+          <option value="css">CSS</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="label">파일</span>
+        <input id="file" type="file" accept=".json,.css,text/css,application/json" />
+      </div>
+      <textarea id="tokenText" placeholder='{"tokens":{"--primary":"222.2 47.4% 11.2%"}}'></textarea>
+      <div class="actions" style="margin-top: 8px;">
+        <button id="applyTokens" class="primary">Variables 반영</button>
+        <button id="clearText" class="secondary">입력 지우기</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>3) Component Kit 생성</h3>
+      <div class="check-grid">
+        <label class="check"><input id="cButton" type="checkbox" /> Button</label>
+        <label class="check"><input id="cBadge" type="checkbox" /> Badge</label>
+        <label class="check"><input id="cInput" type="checkbox" /> Input</label>
+        <label class="check"><input id="cCard" type="checkbox" /> Card</label>
+      </div>
+      <div class="actions" style="margin-top: 10px;">
+        <button id="createComponents" class="primary">컴포넌트 생성</button>
+        <button id="closePlugin" class="secondary">닫기</button>
+      </div>
+    </section>
+
+    <p id="status"></p>
+
+    <script>
+      const formatEl = document.getElementById('format')
+      const fileEl = document.getElementById('file')
+      const tokenTextEl = document.getElementById('tokenText')
+      const syncUrlEl = document.getElementById('syncUrl')
+      const statusEl = document.getElementById('status')
+      const applySyncUrlBtn = document.getElementById('applySyncUrl')
+      const clearSyncUrlBtn = document.getElementById('clearSyncUrl')
+      const applyTokensBtn = document.getElementById('applyTokens')
+      const clearTextBtn = document.getElementById('clearText')
+      const createComponentsBtn = document.getElementById('createComponents')
+      const closeBtn = document.getElementById('closePlugin')
+      const cButtonEl = document.getElementById('cButton')
+      const cBadgeEl = document.getElementById('cBadge')
+      const cInputEl = document.getElementById('cInput')
+      const cCardEl = document.getElementById('cCard')
+
+      function setStatus(message, isError) {
+        statusEl.textContent = message || ''
+        statusEl.style.color = isError ? '#dc2626' : '#6b7280'
+      }
+
+      window.onerror = (msg) => {
+        setStatus('UI 오류: ' + String(msg), true)
+      }
+
+      function parseTokenMapLocally(rawText, format) {
+        if (!rawText.trim()) return {}
+        if (format === 'css') {
+          const result = {}
+          const regex = /(--[\w-]+)\s*:\s*([^;]+);/g
+          let match
+          while ((match = regex.exec(rawText)) !== null) {
+            result[match[1]] = match[2].trim()
+          }
+          return result
+        }
+
+        const parsed = JSON.parse(rawText)
+        const candidate = parsed && typeof parsed === 'object' && parsed.tokens
+          ? parsed.tokens
+          : parsed
+        const result = {}
+        Object.entries(candidate || {}).forEach(([key, value]) => {
+          if (key.startsWith('--') && typeof value === 'string') {
+            result[key] = value
+          }
+        })
+        return result
+      }
+
+      function getTokenMapSafe() {
+        try {
+          return parseTokenMapLocally(tokenTextEl.value, formatEl.value)
+        } catch (error) {
+          setStatus(error && error.message ? error.message : '토큰 파싱에 실패했습니다.', true)
+          return null
+        }
+      }
+
+      function decodeSyncPayload(payload) {
+        let text = (payload || '').trim()
+        if (
+          (text.startsWith('\"') && text.endsWith('\"')) ||
+          (text.startsWith("'") && text.endsWith("'"))
+        ) {
+          text = text.slice(1, -1).trim()
+        }
+
+        if (text.startsWith('{')) {
+          const parsedDirect = JSON.parse(text)
+          const candidate = parsedDirect && typeof parsedDirect === 'object' && parsedDirect.tokens
+            ? parsedDirect.tokens
+            : parsedDirect
+          const resultDirect = {}
+          Object.entries(candidate || {}).forEach(([key, value]) => {
+            if (key.startsWith('--') && typeof value === 'string') {
+              resultDirect[key] = value
+            }
+          })
+          if (Object.keys(resultDirect).length > 0) return resultDirect
+        }
+
+        let normalized = text
+        try { normalized = decodeURIComponent(normalized) } catch (error) {}
+        try { normalized = decodeURIComponent(normalized) } catch (error) {}
+        normalized = normalized.replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '')
+        const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
+        const binary = atob(padded)
+        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+        let json = ''
+        if (typeof TextDecoder !== 'undefined') {
+          json = new TextDecoder().decode(bytes)
+        } else {
+          let escaped = ''
+          for (let i = 0; i < bytes.length; i += 1) {
+            escaped += '%' + bytes[i].toString(16).padStart(2, '0')
+          }
+          json = decodeURIComponent(escaped)
+        }
+        const parsed = JSON.parse(json)
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('Sync payload가 유효하지 않습니다.')
+        }
+        const result = {}
+        Object.entries(parsed).forEach(([key, value]) => {
+          if (key.startsWith('--') && typeof value === 'string') {
+            result[key] = value
+          }
+        })
+        if (Object.keys(result).length === 0) {
+          throw new Error('Sync payload에서 토큰을 찾지 못했습니다.')
+        }
+        return result
+      }
+
+      function extractSyncPayload(syncUrlText) {
+        let text = (syncUrlText || '').trim()
+        if (
+          (text.startsWith('\"') && text.endsWith('\"')) ||
+          (text.startsWith("'") && text.endsWith("'"))
+        ) {
+          text = text.slice(1, -1).trim()
+        }
+        if (!text) {
+          throw new Error('Sync URL을 입력하세요.')
+        }
+
+        if (text.startsWith('{')) return text
+
+        if (!text.includes('://') && !text.includes('syncTokens=')) {
+          return text
+        }
+
+        const match = text.match(/[?&]syncTokens=([^&#\s]+)/)
+        if (match && match[1]) {
+          return match[1].replace(/^['\"]+|['\"]+$/g, '')
+        }
+
+        if (text === 'shadcn-token-sync://v1?' || text === 'shadcn-token-sync://v1') {
+          throw new Error('Sync URL에 syncTokens 값이 없습니다. Storybook에서 다시 복사하세요.')
+        }
+
+        throw new Error('유효한 Sync URL이 아닙니다. (syncTokens 파라미터 필요)')
+      }
+
+      applySyncUrlBtn.addEventListener('click', () => {
+        const raw = (syncUrlEl.value || '').trim()
+        if (!raw) {
+          setStatus('Sync URL을 입력하세요.', true)
+          return
+        }
+        setStatus('Sync URL 반영 요청 중...', false)
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: 'apply-sync-url',
+              syncInput: raw
+            }
+          },
+          '*'
+        )
+      })
+
+      clearSyncUrlBtn.addEventListener('click', () => {
+        syncUrlEl.value = ''
+        setStatus('Sync URL 입력을 지웠습니다.', false)
+      })
+
+      fileEl.addEventListener('change', async (event) => {
+        const file = event.target.files && event.target.files[0]
+        if (!file) return
+        const text = await file.text()
+        tokenTextEl.value = text
+        const name = file.name.toLowerCase()
+        formatEl.value = name.endsWith('.css') ? 'css' : 'json'
+        setStatus('파일을 불러왔습니다.', false)
+      })
+
+      clearTextBtn.addEventListener('click', () => {
+        tokenTextEl.value = ''
+        setStatus('입력을 지웠습니다.', false)
+      })
+
+      applyTokensBtn.addEventListener('click', () => {
+        const rawText = tokenTextEl.value
+        if (!rawText.trim()) {
+          setStatus('JSON 또는 CSS 토큰 내용을 입력하세요.', true)
+          return
+        }
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: 'apply-tokens',
+              format: formatEl.value,
+              rawText
+            }
+          },
+          '*'
+        )
+      })
+
+      createComponentsBtn.addEventListener('click', () => {
+        const tokenMap = getTokenMapSafe()
+        if (tokenMap === null) return
+        setStatus('컴포넌트 생성 요청 중...', false)
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: 'create-components',
+              tokenMap,
+              selected: {
+                button: cButtonEl.checked,
+                badge: cBadgeEl.checked,
+                input: cInputEl.checked,
+                card: cCardEl.checked
+              }
+            }
+          },
+          '*'
+        )
+      })
+
+      function bindInstantCreate(checkboxEl, componentKey) {
+        checkboxEl.addEventListener('change', () => {
+          if (!checkboxEl.checked) return
+          const tokenMap = getTokenMapSafe()
+          if (tokenMap === null) {
+            checkboxEl.checked = false
+            return
+          }
+          parent.postMessage(
+            {
+              pluginMessage: {
+                type: 'create-single-component',
+                componentKey,
+                tokenMap
+              }
+            },
+            '*'
+          )
+          setStatus(componentKey + ' 생성 요청 중...', false)
+          checkboxEl.checked = false
+        })
+      }
+
+      bindInstantCreate(cButtonEl, 'button')
+      bindInstantCreate(cBadgeEl, 'badge')
+      bindInstantCreate(cInputEl, 'input')
+      bindInstantCreate(cCardEl, 'card')
+
+      window.onmessage = (event) => {
+        const message = event.data && event.data.pluginMessage
+        if (!message) return
+
+        if (message.type === 'sync-applied') {
+          tokenTextEl.value = JSON.stringify({ tokens: message.tokenMap || {} }, null, 2)
+          formatEl.value = 'json'
+          setStatus('Sync URL 반영 완료', false)
+          return
+        }
+
+        if (message.type !== 'result') return
+        setStatus(message.message || '', message.status === 'error')
+        if (message.status === 'success' && message.message && message.message.indexOf('생성 완료') >= 0) {
+          setStatus(message.message + ' (체크 시 즉시 생성됩니다)', false)
+        }
+      }
+
+      closeBtn.addEventListener('click', () => {
+        parent.postMessage({ pluginMessage: { type: 'close' } }, '*')
+      })
+
+      setStatus('컴포넌트 체크 시 즉시 Figma 컴포넌트로 생성됩니다.', false)
+    </script>
+  </body>
+</html>

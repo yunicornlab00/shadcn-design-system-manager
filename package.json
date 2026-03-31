@@ -11,7 +11,8 @@
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "ladle": "ladle serve",
-    "build-ladle": "ladle build"
+    "build-ladle": "ladle build",
+    "build:showcases": "node scripts/build-showcases.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

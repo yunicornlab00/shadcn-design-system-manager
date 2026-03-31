@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm create vite@latest . -- --template react-ts)",
+      "Bash(npm create vite@latest shadcn-storybook -- --template react-ts)",
+      "Bash(npm install)",
+      "Bash(npm install -D tailwindcss@3 postcss autoprefixer)",
+      "Bash(npx tailwindcss init -p)",
+      "Bash(npm install tailwindcss-animate)",
+      "Bash(/Users/reviewshare/Desktop/shadcn-storybook/src/lib/utils.ts:*)",
+      "Bash(npm install clsx tailwind-merge)",
+      "Bash(npx shadcn@latest add --all --yes)",
+      "Bash(npx shadcn@latest add accordion alert alert-dialog aspect-ratio avatar badge breadcrumb button calendar card carousel checkbox collapsible command context-menu dialog drawer dropdown-menu form hover-card input input-otp label menubar navigation-menu pagination popover progress radio-group resizable scroll-area select separator sheet sidebar skeleton slider sonner switch table tabs textarea toast toggle toggle-group tooltip --yes)",
+      "Bash(npx storybook@latest init --yes)",
+      "Bash(npx tsc --noEmit --project tsconfig.app.json)",
+      "Bash(npm run storybook)"
+    ]
+  }
+}

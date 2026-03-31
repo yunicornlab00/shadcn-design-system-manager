@@ -17,7 +17,7 @@ type Story = StoryObj<typeof ResizablePanelGroup>
 export const Default: Story = {
   render: () => (
     <ResizablePanelGroup
-      direction="horizontal"
+      orientation="horizontal"
       className="min-h-[200px] max-w-md rounded-lg border"
     >
       <ResizablePanel defaultSize={50}>
